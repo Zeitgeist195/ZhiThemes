@@ -2252,8 +2252,10 @@
         });
       }
       (Array.isArray(globalThis.__ztFolderFiles) ? globalThis.__ztFolderFiles : []).forEach(function (f) {
-        var m = /^([^/]+)\.mp4$/i.exec(String(f));
-        if (m) { folderAnimFiles[m[1].toLowerCase()] = String(f); n++; }
+        var s = String(f);
+        if (/_bg\.mp4$/i.test(s)) return;
+        var m = /^([^/]+)\.mp4$/i.exec(s);
+        if (m) { folderAnimFiles[m[1].toLowerCase()] = s; n++; }
       });
       log('animated tiles: ' + n + ' videos' + (n ? ' (' + Object.keys(animFiles).concat(Object.keys(folderAnimFiles)).slice(0, 4).join(', ') + ')' : ''));
       T.animCount = n;
@@ -2306,6 +2308,17 @@
     var restarts = React.useState(0), restart = restarts[0], setRestart = restarts[1];
     var kinds = videoKinds(props.file, ['fullHD', '', 'UHD']);
     var me = React.useState(function () { return {}; })[0];
+    var AS = rn.AppState;
+    var away = function (s) { return /background/i.test(String(s || '')); };
+    var act = React.useState(!away(AS && AS.currentState)), active = act[0], setActive = act[1];
+    React.useEffect(function () {
+      if (!AS || typeof AS.addEventListener !== 'function') return undefined;
+      var onChange = function (s) { setActive(!away(s)); };
+      var sub = AS.addEventListener('change', onChange);
+      return function () {
+        try { if (sub && sub.remove) sub.remove(); else AS.removeEventListener('change', onChange); } catch (e) {}
+      };
+    }, []);
     React.useEffect(function () {
       /* one player per video: the focused game is also in the rows of
          the other tabs (Favourites, Recently played...), hidden; a second
@@ -2351,14 +2364,14 @@
           }, 0);
         }
       };
-    }, [props.file]);
+    }, [props.file, props.dir]);
     if (!Video || !mounted || attempt >= kinds.length) return null;
     var uri = 'http://127.0.0.1:4445/' + (props.dir || 't') + '/' + props.file, kind = kinds[attempt];
     var source = { source: uri, autoLoad: true };
     if (kind) source.coreResourceType = kind;
     if (animLogs < 16 && T.animLogged !== uri + kind) {
       T.animLogged = uri + kind; animLogs++;
-      var label = props.dir === 'b' ? 'animated background: ' : props.dir === 'f' ? 'animated folder: ' : 'animated tile: ';
+      var label = props.dir === 'f' && props.bg ? 'animated folder background: ' : props.dir === 'b' ? 'animated background: ' : props.dir === 'f' ? 'animated folder: ' : 'animated tile: ';
       log(label + props.file + ' ' + Math.round(props.w) + 'x' + Math.round(props.h) + ' (' + (kind || 'no resource type') + ')');
     }
     /* the native view K times bigger, scaled down (the focused tile is
@@ -2366,18 +2379,20 @@
        wrapper clips it with the tile's corners. PS5 RN scales from the
        centre: the big view is centred on the box. */
     var K = props.k || 1, w = props.w, h = props.h, radius = props.radius || 0;
+    var sound = !!props.sound && active;
+    var vol = props.volume == null ? 0.7 : Math.max(0, Math.min(1, +props.volume || 0));
     var video = React.createElement(Video, {
       key: 'at' + attempt + '-' + restart,
       pointerEvents: 'none',
       source: source,
-      repeat: true, paused: false, muted: true, volume: 0, resizeMode: 'cover',
+      repeat: true, paused: !active, muted: !sound, volume: sound ? vol : 0, resizeMode: 'cover',
       /* a native video view stops the game's own music (BGM) unless told
          not to (ReactVideoView.bgmSuppressionDisabled is false by default):
          a muted tile must leave the game's sound playing */
-      suppressBgm: false,
+      suppressBgm: sound,
       onStartPlaying: function (e) {
         setShown(true);
-        var what = props.dir === 'b' ? 'animated background' : props.dir === 'f' ? 'animated folder' : 'animated tile';
+        var what = props.dir === 'f' && props.bg ? 'animated folder background' : props.dir === 'b' ? 'animated background' : props.dir === 'f' ? 'animated folder' : 'animated tile';
         if (!T.done[what]) { videoEvent(what + ' playing', e); done(what + ': ' + props.file); }
       },
       onLoad: function (e) { setShown(true); videoEvent('tile load', e); },
@@ -12395,29 +12410,52 @@
      asks for its background: focusedFrom -> tileChanged) the video plays in
      the Home's back layer over the still one, from 127.0.0.1:4445/b/.
      Not with your wallpaper on (the wallpaper wins) nor in a folder. */
-  var bgVideoFiles = null;
+  var bgVideoFiles = null, folderBgVideos = null;
   function bgVideosUsed() {
-    if (APP !== 'home' || THEME.customBgOn === false || THEME.bgClean || THEME.tileAnimOn === false) return false;
+    if (APP !== 'home' || THEME.bgClean || THEME.tileAnimOn === false) return false;
     if (!bgVideoFiles) {
       bgVideoFiles = {};
+      folderBgVideos = {};
       var n = 0;
-      (Array.isArray(globalThis.__ztCustomBgs) ? globalThis.__ztCustomBgs : []).forEach(function (f) {
-        var m = /^([A-Za-z]{4}\d{5}_16x9_\d+)\.mp4$/i.exec(String(f));
-        if (m) { bgVideoFiles[m[1].toLowerCase()] = String(f); n++; }
+      if (THEME.customBgOn !== false) {
+        (Array.isArray(globalThis.__ztCustomBgs) ? globalThis.__ztCustomBgs : []).forEach(function (f) {
+          var m = /^([A-Za-z]{4}\d{5}_16x9_\d+)\.mp4$/i.exec(String(f));
+          if (m) { bgVideoFiles[m[1].toLowerCase()] = String(f); n++; }
+        });
+      }
+      (Array.isArray(globalThis.__ztFolderFiles) ? globalThis.__ztFolderFiles : []).forEach(function (f) {
+        var m = /^([^/]+)_bg\.mp4$/i.exec(String(f));
+        if (m) { folderBgVideos[m[1].toLowerCase()] = String(f); n++; }
       });
       T.bgVideoCount = n;
-      log('animated backgrounds: ' + n + ' videos');
+      log('animated backgrounds: ' + n + ' videos' + (n ? ' (' + Object.keys(bgVideoFiles).concat(Object.keys(folderBgVideos)).slice(0, 4).join(', ') + ')' : ''));
     }
     return T.bgVideoCount > 0;
   }
   function bgVideoFor(id) {
+    if (wallpaperSet()) return null;
+    var fid = (typeof T.folderSel === 'string' && T.folderSel.indexOf(FOLDER) === 0) ? T.folderSel
+            : (typeof id === 'string' && id.indexOf(FOLDER) === 0 ? id : '');
+    if (fid) {
+      var fo = folderList()[parseInt(fid.slice(FOLDER.length), 10)];
+      if (fo && fo.icon && folderBgVideos) {
+        var stem = String(fo.icon).replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase();
+        var ffile = folderBgVideos[stem] || '';
+        if (ffile) {
+          var vol = THEME.wallpaperVideoVolume == null ? 0.7 : Math.max(0, Math.min(1, +THEME.wallpaperVideoVolume || 0));
+          return { file: ffile, dir: 'f', sound: !THEME.foldersNoSound && !homeMusicFile(), volume: vol };
+        }
+      }
+      return null;
+    }
     var key = customKey(id || '');
-    if (!key || wallpaperSet() || T.folderSel) return '';
+    if (!key) return null;
     var pics = bgPics(key), c = bgChoice(key);
-    if (!pics.length || c === 0) return '';
+    if (!pics.length || c === 0) return null;
     var pick = pics[0];
     pics.forEach(function (p) { if (p.n === c) pick = p; });
-    return bgVideoFiles[pick.file.replace(/\.\w+$/, '').toLowerCase()] || '';
+    var gfile = bgVideoFiles && bgVideoFiles[pick.file.replace(/\.\w+$/, '').toLowerCase()] || '';
+    return gfile ? { file: gfile, dir: 'b', sound: false, volume: 0 } : null;
   }
   function BgVideo() {
     var React = T.React;
@@ -12425,33 +12463,41 @@
     React.useEffect(function () {
       var f = function () { tick(function (n) { return n + 1; }); };
       tileListeners.push(f);
-      return function () { var i = tileListeners.indexOf(f); if (i >= 0) tileListeners.splice(i, 1); };
+      folderListeners.push(f);
+      return function () {
+        var i = tileListeners.indexOf(f); if (i >= 0) tileListeners.splice(i, 1);
+        var j = folderListeners.indexOf(f); if (j >= 0) folderListeners.splice(j, 1);
+      };
     }, []);
-    var file = bgVideoFor(T.shapeFocus || T.focusedId || T.strandSel);
+    var info = bgVideoFor(T.folderSel || T.shapeFocus || T.focusedId || T.strandSel);
+    var idKey = info ? (info.dir + '/' + info.file) : '';
     /* the still background changes with a fade, a little zoom and a
        slide of a few pixels the way the focus went (the PS5 does it);
        the video did not: the old one goes the same way (BgVideoLayer
        leaving), the new one fades in once it plays. The new player
        starts when the old one is gone (one decoder at a time). */
     var st = React.useRef(null);
-    if (!st.current) st.current = { cur: '', gone: [] };
+    if (!st.current) st.current = { cur: null, curKey: '', gone: [] };
     var s = st.current, fade = bgAnimMs();
-    if (file !== s.cur) {
+    if (idKey !== s.curKey) {
       /* back to one that is still going: it stays */
-      s.gone = s.gone.filter(function (g) { return g.file !== file; });
-      if (s.cur) s.gone.push({ file: s.cur, dir: T.focusDir || 0 });
-      s.cur = file;
+      s.gone = s.gone.filter(function (g) { return g.key !== idKey; });
+      if (s.cur) s.gone.push({ key: s.curKey, file: s.cur.file, videoDir: s.cur.dir, moveDir: T.focusDir || 0 });
+      s.cur = info;
+      s.curKey = idKey;
       if (s.gone.length > 2) s.gone = s.gone.slice(-2);
     }
-    var gone = function (f) {
+    var gone = function (k) {
       var n = s.gone.length;
-      s.gone = s.gone.filter(function (g) { return g.file !== f; });
-      if (s.gone.length !== n) tick(function (k) { return k + 1; });
+      s.gone = s.gone.filter(function (g) { return g.key !== k; });
+      if (s.gone.length !== n) tick(function (c) { return c + 1; });
     };
     var out = s.gone.map(function (g) {
-      return React.createElement(BgVideoLayer, { key: g.file, file: g.file, leaving: true, dir: g.dir, ms: fade, onGone: gone });
+      return React.createElement(BgVideoLayer, { key: g.key, idKey: g.key, file: g.file, videoDir: g.videoDir,
+                                               leaving: true, dir: g.moveDir, sound: false, volume: 0, ms: fade, onGone: gone });
     });
-    if (file) out.push(React.createElement(BgVideoLayer, { key: file, file: file, leaving: false, ms: fade,
+    if (info) out.push(React.createElement(BgVideoLayer, { key: idKey, idKey: idKey, file: info.file, videoDir: info.dir,
+                                                           leaving: false, sound: info.sound, volume: info.volume, ms: fade,
                                                            wait: s.gone.length ? fade : null }));
     return out.length ? React.createElement(React.Fragment, null, out) : null;
   }
@@ -12463,11 +12509,11 @@
     var shift = THEME.bgVideoShift >= 0 ? +THEME.bgVideoShift : 24;
     if (A && A.Value && !me.op) { me.op = new A.Value(1); me.x = new A.Value(0); me.k = new A.Value(1); }
     React.useEffect(function () {
-      if (!me.op) { if (props.leaving) props.onGone(props.file); return undefined; }
+      if (!me.op) { if (props.leaving) props.onGone(props.idKey || props.file); return undefined; }
       var to = props.leaving ? { op: 0, x: (props.dir || 0) * shift, k: zoom } : { op: 1, x: 0, k: 1 };
       var ms = props.ms || 0, cfg = function (v) { return { toValue: v, duration: ms, useNativeDriver: true }; };
       var anim = null, done = false;
-      var end = function () { if (!done && props.leaving) { done = true; props.onGone(props.file); } };
+      var end = function () { if (!done && props.leaving) { done = true; props.onGone(props.idKey || props.file); } };
       try {
         anim = A.parallel([A.timing(me.op, cfg(to.op)), A.timing(me.x, cfg(to.x)), A.timing(me.k, cfg(to.k))]);
         anim.start(function () { end(); });
@@ -12476,7 +12522,8 @@
       var t = props.leaving ? setTimeout(end, ms + 200) : null;
       return function () { clearTimeout(t); try { if (anim) anim.stop(); } catch (e) {} };
     }, [props.leaving]);
-    var video = React.createElement(AnimTileVideo, { file: props.file, dir: 'b', w: 1920, h: 1080, focused: true,
+    var video = React.createElement(AnimTileVideo, { file: props.file, dir: props.videoDir || 'b', bg: true, w: 1920, h: 1080, focused: true,
+                                                     sound: !props.leaving && !!props.sound, volume: props.volume,
                                                      fadeMs: props.ms, wait: props.wait });
     if (!me.op) return video;
     return React.createElement(A.View, {
