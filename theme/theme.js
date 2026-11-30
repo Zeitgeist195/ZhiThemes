@@ -605,6 +605,7 @@
     foldersHorizontal: 'grid',  /* folder picture of the Steam (horizontal) focused tile: 'grid' (4 covers 2:3 in a row), 'icons' (4 square icons in a row), 'stack' (2:3 covers overlapping) or 'square' (square icons, 2 rows) ('grid') */
     foldersBg: 'slices',        /* screen background of a focused folder, made by ZhiThemes from its first 4 games' art: 'slices', 'grid' (mosaic) or 'art' (the first game's art); empty = slices ('slices') */
     foldersNoSound: false,      /* a selected (closed) folder plays no music; off = the music of its first game, as its game page is that game's (false) */
+    foldersBgVolume: 0.7,       /* animated folder background (.mp4): sound volume, 0-1 (0.7) */
     foldersStripMax: 0,         /* games shown at a time in an open folder (the rest scroll); 0 = as many as fit (0) */
     foldersHideName: false,     /* hide the name of the highlighted game of an open folder (false) */
     foldersTitle: true,         /* a selected folder shows its name where the game title goes (the folder hides its hub page); with the fake title on, the fake title shows it (true) */
@@ -4851,7 +4852,21 @@
     return !!(THEME.wallpaperOn && !THEME.bgClean && typeof THEME.wallpaper === 'string' && THEME.wallpaper);
   }
   function folderBgUri(img) {
-    if (APP !== 'home' || THEME.bgClean || wallpaperSet() || !T.fbgFirst || !T.fbgReady || !img || typeof img !== 'object') return '';
+    if (APP !== 'home' || THEME.bgClean || wallpaperSet() || !img || typeof img !== 'object') return '';
+    if (typeof T.folderSel === 'string' && T.folderSel.indexOf(FOLDER) === 0 &&
+        Array.isArray(globalThis.__ztFolderFiles)) {
+      var fo = folderList()[parseInt(T.folderSel.slice(FOLDER.length), 10)];
+      if (fo && fo.icon) {
+        var stem = String(fo.icon).replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase();
+        var sbg = null;
+        globalThis.__ztFolderFiles.forEach(function (f) {
+          var s = String(f), lc = s.toLowerCase();
+          if (!sbg && (lc === stem + '_bg.png' || lc === stem + '_bg.jpg' || lc === stem + '_bg.jpeg')) sbg = s;
+        });
+        if (sbg) return 'file://' + ztPath('folders', sbg);
+      }
+    }
+    if (!T.fbgFirst || !T.fbgReady) return '';
     var m = /([A-Z]{4}\d{5})/.exec(String(img.uri || '')), name = m && T.fbgFirst[m[1]];
     return name && T.fbgReady[name] ? 'file://' + ztPath('cache/folderbg', name) : '';
   }
@@ -12442,7 +12457,8 @@
         var stem = String(fo.icon).replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase();
         var ffile = folderBgVideos[stem] || '';
         if (ffile) {
-          var vol = THEME.wallpaperVideoVolume == null ? 0.7 : Math.max(0, Math.min(1, +THEME.wallpaperVideoVolume || 0));
+          var rawVol = THEME.foldersBgVolume != null ? THEME.foldersBgVolume : THEME.wallpaperVideoVolume;
+          var vol = rawVol == null ? 0.7 : Math.max(0, Math.min(1, +rawVol || 0));
           return { file: ffile, dir: 'f', sound: !THEME.foldersNoSound && !homeMusicFile(), volume: vol };
         }
       }
@@ -12840,7 +12856,7 @@
       /* a request that already is a game's own background (the record of
          a game without pic0, ownBgRecords) stays as it is */
       if (!wallpaperSet() && img && typeof img === 'object' && /\/custombg\//.test(String(img.uri || '')) &&
-          !/\/zt_fbg_/.test(mine))
+          !/\/(zt_fbg_|folders\/)/.test(mine))
         mine = '';
       if (mine) {
         var copy = {};
@@ -12848,7 +12864,7 @@
         else for (var lk in (T.lastBgImg || {})) copy[lk] = T.lastBgImg[lk];
         if (!copy.type) copy.type = 'Fade';
         copy.uri = mine;
-        if (/\/zt_fbg_/.test(mine)) {
+        if (/\/(zt_fbg_|folders\/)/.test(mine)) {
           if (T.folderSel) (T.folderBgOf = T.folderBgOf || {})[T.folderSel] = mine;
           if (!T.done['folder background']) done('folder background ' + mine);
         }

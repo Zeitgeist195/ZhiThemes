@@ -1017,6 +1017,24 @@ void handle(int fd) {
       return reply(fd, 404, "Not Found", "text/plain", "missing");
     return reply(fd, 200, "OK", ext == "png" ? "image/png" : ext == "mp4" ? "video/mp4" : "image/jpeg", data);
   }
+  /* POST /folder/delete?name=<file>: remove a folder icon/video in Assets/folders/ */
+  if (method == "POST" && path == "/folder/delete") {
+    const std::string name = query.rfind("name=", 0) == 0 ? query.substr(5) : "";
+    bool ok_name = !name.empty() && name.size() < 80 && name[0] != '.';
+    for (char c : name)
+      if (!(isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_'))
+        ok_name = false;
+    const size_t dot = name.rfind('.');
+    std::string ext = dot == std::string::npos ? "" : name.substr(dot + 1);
+    for (char &c : ext)
+      c = (char)tolower((unsigned char)c);
+    if (!ok_name || (ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "gif" && ext != "mp4"))
+      return reply(fd, 400, "Bad Request", "text/plain", "invalid name");
+    const std::string file = std::string(ZT_FOLDERS "/") + name;
+    const bool gone = unlink(file.c_str()) == 0;
+    zt_logl('A', "web: folder %s %s", name.c_str(), gone ? "deleted" : "NOT deleted");
+    return gone ? reply(fd, 200, "OK", "text/plain", "deleted") : reply(fd, 404, "Not Found", "text/plain", "missing");
+  }
   /* GET /fonts, GET /backgrounds, GET /customtiles: the files sent
      above, as a JSON list of names */
   if (method == "GET" && (path == "/fonts" || path == "/backgrounds" || path == "/customtiles" || path == "/custombgs")) {

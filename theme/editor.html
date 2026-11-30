@@ -598,7 +598,7 @@
 <body>
 <div class="top">
 <header>
-  <div class="brand"><img class="logo" id="brandLogo" alt=""><h1>ZhiThemes <span>· PS5 theme editor · by Zhi</span></h1></div>
+  <div class="brand"><img class="logo" id="brandLogo" alt=""><h1>ZhiThemes <span>· PS5 theme editor · by Zhi · Zeitgeist195's Fork</span></h1></div>
   <div id="themeTitleBox"><div id="themeTitle" title="The theme in use. To change its name: Theme ▾ → Rename">…</div></div><span class="grow"></span>
   <span id="fwinfo" title="PS5 firmware and ZhiThemes version"></span>
   <div id="updWrap" hidden><button id="updPill" title="ZhiThemes update"></button><div id="updPanel"></div></div>
@@ -956,6 +956,7 @@
     foldersBg: ['Background when selected', 'Screen background of a focused folder, made on the PS5 from the art of its first 4 games (a few seconds the first time); first game = the art of its first game'],
     foldersHorizontal: ['Look with the Steam tile', 'Folder picture when the focused tile is the Steam horizontal one: 4 covers 2:3 in a row, 4 square icons in a row, covers 2:3 overlapping, or square icons (2 rows, up to 7 games)'],
     foldersNoSound: ['No folder music', 'A selected folder plays no music (without it, the music of its first game plays)'],
+    foldersBgVolume: ['Folder video volume', 'Sound volume of animated folder background videos (<name>_bg.mp4)'],
     foldersVertical: ['Look with cover tiles', 'Folder icon when the tiles are vertical: stacked covers, a 2×2 mosaic of tall covers, or a square folder at the bottom of the tile'],
     sysOn: ['Own look', 'Turn on the look of this tab in Settings and Trophies'],
     sysTrophies: ['Trophies too', 'Use the game row fields below in the Trophies list'],
@@ -1518,7 +1519,7 @@
     bgEdges: [0, 1, 0.05, '%'], bgEdgesHeight: [40, 540, 10, 'px'], bgOverlayOpacity: [0, 1, 0.05, '%'],
     particlesCount: [1, 120, 1, ''], particlesSize: [1, 40, 1, 'px'], particlesOpacity: [0, 1, 0.05, '%'],
     particlesSpeed: [0.1, 5, 0.1, '×'], particlesScale: [0.25, 3, 0.05, '×'], particlesHue: [0, 359, 1, '°'],
-    wallpaperVideoVolume: [0, 1, 0.05, '%'],
+    wallpaperVideoVolume: [0, 1, 0.05, '%'], foldersBgVolume: [0, 1, 0.05, '%'],
     shellBgGlowIntensity: [0, 2, 0.05, '×'], shellBgRainbowSpeed: [0.1, 10, 0.1, '×'],
     /* Games row */
     tileSize: [40, 400, 1, 'px'], focusSize: [60, 500, 1, 'px'], tileCorners: [0, 150, 1, 'px'], rowTileGap: [0, 100, 1, 'px'],
@@ -3032,7 +3033,12 @@
      then click a folder) to put it there; x takes it out. Everything ends up
      in the `folders` field: 'Name|icon.png|position: ID1, ID2; ...' (Apply
      sends it). Icon and position are per folder. */
-  var foldGames = null, foldSel = null, foldBgs = [], foldQuery = '', foldPage = 0, FOLD_PAGE = 30, foldSpace = 'game';
+  var foldGames = null, foldSel = null, foldBgs = [], foldFiles = [], foldQuery = '', foldPage = 0, FOLD_PAGE = 30, foldSpace = 'game';
+  function foldFileFind(name) {
+    var lc = String(name || '').toLowerCase();
+    for (var k = 0; k < foldFiles.length; k++) if (String(foldFiles[k]).toLowerCase() === lc) return foldFiles[k];
+    return '';
+  }
   function foldParse(text) {
     var out = [];
     String(text || '').split(';').forEach(function (part) {
@@ -3323,8 +3329,10 @@
     if (foldGames) return;
     /* the folders' own icons and the mosaics (cache) */
     Promise.all([request('GET', '/backgrounds?kind=folders'), request('GET', '/backgrounds?kind=mosaics')]).then(function (two) {
-      var t = JSON.stringify(JSON.parse(two[0]).concat(JSON.parse(two[1])));
-      try { foldBgs = JSON.parse(t).filter(function (n) { return /\.png$/i.test(n); }); } catch (e) { foldBgs = []; }
+      var rawF = JSON.parse(two[0]);
+      foldFiles = Array.isArray(rawF) ? rawF : [];
+      var t = JSON.stringify(foldFiles.concat(JSON.parse(two[1])));
+      try { foldBgs = JSON.parse(t).filter(function (n) { return /\.png$/i.test(n) && !/_bg\.png$/i.test(n); }); } catch (e) { foldBgs = []; }
       drawFolders();
     }).catch(function () {});
     fetchGames().then(drawFolders).catch(fail);
@@ -5629,7 +5637,61 @@
         'title="Background colour of this folder (mosaic)">' +
         '<span class="cnt">Opacity</span><input class="fa" type="range" min="0" max="1" step="0.05">' +
         '<span class="cnt fav"></span><button class="fu" title="Use an image of yours as the folder icon">Upload image…</button>' +
-        '<input class="ff" type="file" accept=".png,image/png" style="display:none"></div>';
+        '<input class="ff" type="file" accept=".png,image/png" style="display:none"></div>' +
+        '<div class="fold-head fold-look fold-anim"></div>';
+      var animRow = card.querySelector('.fold-anim');
+      var hasCustomIcon = !!(f.icon && !foldIsAuto(f));
+      if (!hasCustomIcon) {
+        animRow.innerHTML = '<span class="cnt">Upload an icon image above to attach animated .mp4</span>';
+      } else {
+        var stem = String(f.icon).replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+        animRow.innerHTML = '<span class="cnt">Animated (.mp4)</span>';
+        [
+          { suffix: '.mp4', label: 'Icon .mp4', title: 'Upload animated MP4 for this folder tile' },
+          { suffix: '_bg.mp4', label: 'Bg .mp4', title: 'Upload animated MP4 background (with audio) for this folder' }
+        ].forEach(function (spec) {
+          var targetName = stem + spec.suffix;
+          var cur = foldFileFind(targetName);
+          var btn = document.createElement('button');
+          btn.textContent = spec.label + (cur ? ' \u2713' : '');
+          btn.title = spec.title + (cur ? ' (' + cur + ')' : '');
+          var inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = 'video/mp4,.mp4';
+          inp.style.display = 'none';
+          btn.onclick = function (ev) { ev.stopPropagation(); inp.click(); };
+          inp.onclick = function (ev) { ev.stopPropagation(); };
+          inp.onchange = function () {
+            var file = inp.files && inp.files[0];
+            if (!file) return;
+            status('sending ' + targetName + '…');
+            upPost('/background?kind=folders&name=' + encodeURIComponent(targetName), file)
+              .then(function (r) {
+                if (!r.ok) throw new Error('upload ' + r.status);
+                if (!foldFileFind(targetName)) foldFiles.push(targetName);
+                status(targetName + ' saved');
+                drawFolders();
+              }).catch(fail);
+          };
+          animRow.appendChild(btn);
+          animRow.appendChild(inp);
+          if (cur) {
+            var rm = document.createElement('button');
+            rm.textContent = '\u00d7';
+            rm.title = 'Remove ' + cur;
+            rm.onclick = function (ev) {
+              ev.stopPropagation();
+              request('POST', '/folder/delete?name=' + encodeURIComponent(cur))
+                .then(function () {
+                  foldFiles = foldFiles.filter(function (x) { return String(x).toLowerCase() !== cur.toLowerCase(); });
+                  status(cur + ' removed');
+                  drawFolders();
+                }).catch(fail);
+            };
+            animRow.appendChild(rm);
+          }
+        });
+      }
       card.querySelector('.cnt').textContent = f.ids.length + (f.ids.length === 1 ? ' game' : ' games');
       var pos = card.querySelector('.pos');
       pos.value = f.pos != null ? f.pos : '';
@@ -5940,7 +6002,7 @@
     folderTitle: ['#Animation', 'animFolders', 'animFolderClose', 'animToast'],
     folderStrip: ['#Games', 'foldersStripMax', 'foldersStripGap',
                   '#Background', 'foldersStripBgOn', 'foldersStripBg', 'foldersStripBgOpacity', 'foldersStripBgPadding',
-                  '#Folder tile', 'foldersPosition', 'foldersColor', 'foldersAlpha', 'foldersVertical', 'foldersHorizontal', 'foldersBg', 'foldersNoSound',
+                  '#Folder tile', 'foldersPosition', 'foldersColor', 'foldersAlpha', 'foldersVertical', 'foldersHorizontal', 'foldersBg', 'foldersNoSound', 'foldersBgVolume',
                   '#Animation', 'animFolders', 'animFolderClose', 'animToast', '#Options menu', 'folderMenu'],
     optionsMenu: ['#Look', 'menuNoDim', 'menuBgColor', 'menuBgOpacity', 'menuCorners', 'menuItemCorners',
                   '#Items', 'menuOffline', 'menuHideIds', 'folderMenu', 'favMenu'],
@@ -8047,7 +8109,9 @@
       '<p>Share your theme with <b>Download</b> (one <b>.ztheme</b> file with its wallpaper, icons and fonts); ' +
       'others add it with <b>Install</b> (it becomes a theme of its own; switch themes with the <b>Theme</b> button). Folders and custom tiles always stay with each person.</p>' +
       '<p class="hint">Alpha version, tested on PS5 firmware 9.60. Problems or another firmware? Use the <b>Logs</b> ' +
-      'tab and send the debug log.</p></div>';
+      'tab and send the debug log.</p>' +
+      '<p class="hint"><b>Zeitgeist195&#39;s Fork:</b> adds animated MP4 folder icons &amp; folder backgrounds with audio ' +
+      '(<a href="https://github.com/Zeitgeist195/ZhiThemes" target="_blank" rel="noopener">Zeitgeist195/ZhiThemes</a>). All original credits belong to <b>Zhi</b>.</p></div>';
     sec.querySelector('.aboutlogo').src = LOGO_URI;
     var ver = sec.querySelector('.ver');
     ver.textContent = (info.version || '') + (info.build ? ' (build ' + info.build + ')' : '');

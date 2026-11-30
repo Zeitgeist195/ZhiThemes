@@ -4,6 +4,12 @@
 
 **Custom themes for the real PS5 Home screen.** Made by **Zhi**.
 
+> **Zeitgeist195's Fork** ([`Zeitgeist195/ZhiThemes`](https://github.com/Zeitgeist195/ZhiThemes)) — Based on [**itsRealZhi/ZhiThemes**](https://github.com/itsRealZhi/ZhiThemes) by **Zhi** (all original design and implementation credits belong to **Zhi**). Additions in this fork:
+> - **Animated `.mp4` folder tile icons** (`/data/ZhiThemes/Assets/folders/<stem>.mp4`, served at `/f/<name>`)
+> - **Animated `.mp4` folder backgrounds with audio** (`<stem>_bg.mp4`) with `suppressBgm`, `AppState` auto-pause, and `foldersBgVolume`
+> - **Instant static folder background** (`<stem>_bg.png` / `.jpg`) transition behind animated folder videos
+> - **Web UI folder `.mp4` upload/remove buttons** in the Folders tab + GitHub Actions CI build workflow
+
 This is not an app that looks like the PS5 menu. ZhiThemes changes the **real ShellUI**, the actual Home you use every day: your games row, your folders (yes, **folders**), the top bar, the game hub, Settings and Trophies. You keep using your PS5 like always, it just looks the way you want.
 
 > **No system files are changed.** Everything happens in memory. Reboot without the payload and your PS5 is 100% stock again.
