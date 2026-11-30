@@ -59,8 +59,8 @@ later version. See LICENSE and NOTICE.  */
 
 namespace {
 
-constexpr const char *kManifestUrl = "https://raw.githubusercontent.com/itsRealZhi/ZhiThemes/main/update/latest.json";
-constexpr const char *kDownloadPrefix = "https://github.com/itsRealZhi/ZhiThemes/releases/download/";
+constexpr const char *kManifestUrl = "https://raw.githubusercontent.com/Zeitgeist195/ZhiThemes/main/update/latest.json";
+constexpr const char *kDownloadPrefix = "https://github.com/Zeitgeist195/ZhiThemes/releases/download/";
 constexpr size_t kMaxElf = 48u << 20;
 constexpr int kLoaderPort = 9021;
 constexpr long kCheckEveryS = 24 * 60 * 60;

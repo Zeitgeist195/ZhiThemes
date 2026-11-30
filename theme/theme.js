@@ -2238,31 +2238,57 @@
      MP4 over it (RCTVideoPS, http://127.0.0.1:4445/t/<name>.mp4, served by
      ZhiThemes like the video wallpaper), shown once it plays. One video at
      a time, so the decoder stays free. */
-  var animFiles = null;
+  var animFiles = null, folderAnimFiles = null;
   function animTilesUsed() {
-    if (APP !== 'home' || THEME.tileAnimOn === false || THEME.customTilesOn === false) return false;
+    if (APP !== 'home' || THEME.tileAnimOn === false) return false;
     if (!animFiles) {
       animFiles = {};
+      folderAnimFiles = {};
       var n = 0;
-      (Array.isArray(globalThis.__ztCustomTiles) ? globalThis.__ztCustomTiles : []).forEach(function (f) {
-        var m = /^([A-Za-z]{4}\d{5}_(?:\d+x\d+)_\d+)\.mp4$/i.exec(String(f));
-        if (m) { animFiles[m[1].toLowerCase()] = String(f); n++; }
+      if (THEME.customTilesOn !== false) {
+        (Array.isArray(globalThis.__ztCustomTiles) ? globalThis.__ztCustomTiles : []).forEach(function (f) {
+          var m = /^([A-Za-z]{4}\d{5}_(?:\d+x\d+)_\d+)\.mp4$/i.exec(String(f));
+          if (m) { animFiles[m[1].toLowerCase()] = String(f); n++; }
+        });
+      }
+      (Array.isArray(globalThis.__ztFolderFiles) ? globalThis.__ztFolderFiles : []).forEach(function (f) {
+        var m = /^([^/]+)\.mp4$/i.exec(String(f));
+        if (m) { folderAnimFiles[m[1].toLowerCase()] = String(f); n++; }
       });
-      log('animated tiles: ' + n + ' videos' + (n ? ' (' + Object.keys(animFiles).slice(0, 4).join(', ') + ')' : ''));
+      log('animated tiles: ' + n + ' videos' + (n ? ' (' + Object.keys(animFiles).concat(Object.keys(folderAnimFiles)).slice(0, 4).join(', ') + ')' : ''));
       T.animCount = n;
     }
     return T.animCount > 0;
   }
-  /* the video of a tile picture uri when it is the focused game's: the mp4 name or '' */
+  /* the video of a tile picture uri when it is the focused game/folder's: {file, dir, focused, play} or '' */
   function animVideoFor(uri) {
-    var path = uriPath(uri), m = /\/customtile\/(([A-Za-z]{4}\d{5})_\d+x\d+_\d+)\.(png|jpe?g)$/i.exec(path);
-    if (!m) return '';
-    var file = animFiles[m[1].toLowerCase()];
-    if (!file) return '';
-    var focused = customKey(T.shapeFocus || T.strandSel || '');
-    if (focused && focused === m[2].toUpperCase()) return { file: file, focused: true, play: true };
-    /* not focused: the same elements, no player (the Image is not made again on focus) */
-    return { file: file, focused: false, play: !!THEME.tileAnimAll };
+    var path = uriPath(uri);
+    var m = /\/customtile\/(([A-Za-z]{4}\d{5})_\d+x\d+_\d+)\.(png|jpe?g)$/i.exec(path);
+    if (m) {
+      var file = animFiles[m[1].toLowerCase()];
+      if (!file) return '';
+      var focused = customKey(T.shapeFocus || T.strandSel || '');
+      if (focused && focused === m[2].toUpperCase()) return { file: file, dir: 't', focused: true, play: true };
+      /* not focused: the same elements, no player (the Image is not made again on focus) */
+      return { file: file, dir: 't', focused: false, play: !!THEME.tileAnimAll };
+    }
+    var fm = /\/folders\/([^/]+)\.(png|jpe?g|gif)$/i.exec(path);
+    if (fm && folderAnimFiles) {
+      var ffile = folderAnimFiles[fm[1].toLowerCase()];
+      if (!ffile) return '';
+      var sel = String(T.shapeFocus || T.strandSel || '');
+      var isFoc = false;
+      if (sel.indexOf(FOLDER) === 0) {
+        var fo = folderList()[parseInt(sel.slice(FOLDER.length), 10)];
+        if (fo && fo.icon) {
+          var stem = String(fo.icon).replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase();
+          isFoc = stem === fm[1].toLowerCase();
+        }
+      }
+      if (isFoc) return { file: ffile, dir: 'f', focused: true, play: true };
+      return { file: ffile, dir: 'f', focused: false, play: !!THEME.tileAnimAll };
+    }
+    return '';
   }
   /* the video of a picture path (open folder), '' without one */
   function animFileFor(path) {
@@ -2332,7 +2358,8 @@
     if (kind) source.coreResourceType = kind;
     if (animLogs < 16 && T.animLogged !== uri + kind) {
       T.animLogged = uri + kind; animLogs++;
-      log((props.dir === 'b' ? 'animated background: ' : 'animated tile: ') + props.file + ' ' + Math.round(props.w) + 'x' + Math.round(props.h) + ' (' + (kind || 'no resource type') + ')');
+      var label = props.dir === 'b' ? 'animated background: ' : props.dir === 'f' ? 'animated folder: ' : 'animated tile: ';
+      log(label + props.file + ' ' + Math.round(props.w) + 'x' + Math.round(props.h) + ' (' + (kind || 'no resource type') + ')');
     }
     /* the native view K times bigger, scaled down (the focused tile is
        scaled up by the row: a view of the small size looked soft); the
@@ -2350,7 +2377,7 @@
       suppressBgm: false,
       onStartPlaying: function (e) {
         setShown(true);
-        var what = props.dir === 'b' ? 'animated background' : 'animated tile';
+        var what = props.dir === 'b' ? 'animated background' : props.dir === 'f' ? 'animated folder' : 'animated tile';
         if (!T.done[what]) { videoEvent(what + ' playing', e); done(what + ': ' + props.file); }
       },
       onLoad: function (e) { setShown(true); videoEvent('tile load', e); },
@@ -2398,7 +2425,7 @@
     var w = typeof st.width === 'number' ? st.width : THEME.tileSize, h = typeof st.height === 'number' ? st.height : tileHeight();
     return React.createElement(React.Fragment, { key: args[2] },
       fn.apply(self, args),
-      !hit.play ? null : React.createElement(AnimTileVideo, { key: 'v', file: file, w: w, h: h, left: st.left, top: st.top, k: 3, focused: hit.focused,
+      !hit.play ? null : React.createElement(AnimTileVideo, { key: 'v', file: file, dir: hit.dir || 't', w: w, h: h, left: st.left, top: st.top, k: 3, focused: hit.focused,
                                            /* the row's corners (exp.BORDER_RADIUS, the tile's units) */
                                            radius: typeof st.borderRadius === 'number' ? st.borderRadius : +THEME.tileCorners || 0 }));
   }

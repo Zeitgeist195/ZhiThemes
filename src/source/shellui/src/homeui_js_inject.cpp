@@ -2461,8 +2461,8 @@ std::string custom_tiles_js(const char *sub = "customtile") {
       for (char &c : ext)
         c = (char)tolower((unsigned char)c);
       /* <name>.mp4 = the animated version of <name>.png (the focused tile plays it) */
-      /* also the backgrounds (custombg) */
-      if (ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "mp4")
+      /* also the backgrounds (custombg) and folder icons/animations (folders) */
+      if (ext != "png" && ext != "jpg" && ext != "jpeg" && ext != "gif" && ext != "mp4")
         continue;
       out += n++ ? ",\"" : "\"";
       for (char c : name)
@@ -2524,7 +2524,7 @@ std::string logo_sizes_js() {
    file bigger than 1920x1080. Asking UHD for a 1080p file made the PS5
    offer to stop an app holding the decoder ("Stopping Features"). */
 std::string video_sizes_js() {
-  const std::string dirs[] = {zt_theme_dir("wallpapers"), ZT_CUSTOMTILE, ZT_CUSTOMBG, ZT_LEGACY};
+  const std::string dirs[] = {zt_theme_dir("wallpapers"), ZT_CUSTOMTILE, ZT_CUSTOMBG, ZT_FOLDERS, ZT_LEGACY};
   std::string out = "{";
   int n = 0, big = 0;
   for (const std::string &dir : dirs) {
@@ -2767,6 +2767,9 @@ void eval_theme(MonoObject *self, const char *app, unsigned hub_id = 0) {
                              "globalThis.__ztCustomBgs = " +
                              (strcmp(app, "home") == 0 || strcmp(app, "hub") == 0 ? ascii_js(custom_tiles_js("custombg"))
                                                                                : std::string("[]")) + ";\n" +
+                             "globalThis.__ztFolderFiles = " +
+                             (strcmp(app, "home") == 0 ? ascii_js(custom_tiles_js("folders"))
+                                                       : std::string("[]")) + ";\n" +
                              ascii_js(script);
   MonoDomain *domain = mono_domain_get();
   void *args[3] = {mono_string_new(domain, source.c_str()),

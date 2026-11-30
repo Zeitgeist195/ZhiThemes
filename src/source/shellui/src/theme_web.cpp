@@ -1487,18 +1487,18 @@ void video_handle(int fd) {
   std::string path = req.substr(sp1 + 1, sp2 - sp1 - 1);
   path = path.substr(0, path.find('?'));
   const bool head_only = method == "HEAD";
-  /* /t/<name>.mp4 = an animated custom tile (customtile/); /b/<name>.mp4 = an animated game background (custombg/) */
-  const bool tile = path.rfind("/t/", 0) == 0, gbg = path.rfind("/b/", 0) == 0;
-  if ((method != "GET" && !head_only) || (path.rfind("/v/", 0) != 0 && !tile && !gbg))
+  /* /t/<name>.mp4 = an animated custom tile (customtile/); /b/<name>.mp4 = an animated game background (custombg/); /f/<name>.mp4 = an animated folder tile (folders/) */
+  const bool tile = path.rfind("/t/", 0) == 0, gbg = path.rfind("/b/", 0) == 0, fld = path.rfind("/f/", 0) == 0;
+  if ((method != "GET" && !head_only) || (path.rfind("/v/", 0) != 0 && !tile && !gbg && !fld))
     return reply(fd, 404, "Not Found", "text/plain", "not found");
   const std::string name = path.substr(3);
   bool ok_name = !name.empty() && name.size() < 80 && name[0] != '.';
   for (char c : name)
     if (!(isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_'))
       ok_name = false;
-  int vf = ok_name ? open(((tile ? std::string(ZT_CUSTOMTILE) : gbg ? std::string(ZT_CUSTOMBG) : zt_theme_dir("wallpapers")) + "/" + name).c_str(),
+  int vf = ok_name ? open(((tile ? std::string(ZT_CUSTOMTILE) : gbg ? std::string(ZT_CUSTOMBG) : fld ? std::string(ZT_FOLDERS) : zt_theme_dir("wallpapers")) + "/" + name).c_str(),
                            O_RDONLY) : -1;
-  if (ok_name && vf < 0 && !tile && !gbg) /* not moved yet */
+  if (ok_name && vf < 0 && !tile && !gbg && !fld) /* not moved yet */
     vf = open((std::string(ZT_LEGACY "/") + name).c_str(), O_RDONLY);
   struct stat st = {};
   if (vf < 0 || fstat(vf, &st) != 0 || st.st_size <= 0) {
